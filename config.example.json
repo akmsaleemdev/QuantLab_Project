@@ -1,0 +1,9 @@
+{
+  "SITES": [
+    "https://www.google.com",
+    "https://www.github.com",
+    "https://www.cloudflare.com"
+  ],
+  "CHECK_INTERVAL_SECONDS": 300,
+  "FAILURE_THRESHOLD": 2
+}

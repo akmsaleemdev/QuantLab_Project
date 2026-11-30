@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+.idea/
+.venv/
+__pycache__/
+*.pyc
+data/
+uptime_monitor.log
+uptime_monitor.log.[123]

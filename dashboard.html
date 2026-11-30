@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uptime Monitor</title>
+<style>
+:root{color-scheme:light;font-family:"DM Sans",system-ui,sans-serif;color:#263e3a;background:#f4f6f3}
+*{box-sizing:border-box}body{margin:0}main{max-width:1180px;margin:64px auto;padding:0 28px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:44px;gap:20px}
+h1{font-size:32px;font-weight:500;letter-spacing:-1px;margin:0 0 10px}
+p{color:#667873;line-height:1.6;margin:0}h2{font-size:20px;font-weight:500;margin:42px 0 18px}
+.health{background:#e5eee7;color:#35624b;border-radius:24px;padding:10px 18px;font-size:13px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-bottom:32px}
+.card{background:#fff;border:1px solid #dfe5dd;border-radius:12px;padding:25px}
+.card span{display:block;color:#6b7b75;font-size:13px;margin-bottom:12px}
+.card strong{font-size:29px;font-weight:500}
+.panel{background:white;border:1px solid #dfe5dd;border-radius:12px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}
+th{font-size:12px;font-weight:500;color:#6c7b75;background:#fafbf9;padding:17px 23px}
+td{padding:21px 23px;border-top:1px solid #edf0ea;font-size:14px}
+.badge{font-size:12px;border-radius:20px;padding:6px 10px;background:#edf0ec}
+.UP{color:#37674b;background:#eaf2eb}.DOWN{color:#9a3e43;background:#f9e9e8}
+.WARN{color:#926c2b;background:#faf1dc}#error{color:#9a3e43;margin-bottom:18px}
+#updated{font-size:12px;margin-top:22px}
+@media(max-width:680px){main{margin:32px auto;padding:0 16px}header{display:block}.health{display:inline-block;margin-top:20px}.cards{gap:8px}.card{padding:16px 12px}.card strong{font-size:24px}}
+</style>
+<script src="/dashboard.js" defer></script>
+</head>
+<body><main>
+<header><div><h1>Uptime Monitor</h1><p>Website availability, at a glance.</p></div><span id="health" class="health">Connecting</span></header>
+<p id="error" role="status" aria-live="polite"></p>
+<section class="cards" aria-label="Monitoring summary">
+<div class="card"><span>Available sites</span><strong id="available">—</strong></div>
+<div class="card"><span>Check interval</span><strong id="interval">—</strong></div>
+<div class="card"><span>Latest alerts</span><strong id="count">—</strong></div>
+</section>
+<div class="panel"><table><caption hidden>Current website status</caption><thead><tr><th>Site</th><th>Status</th><th>Code</th><th>Latency</th><th>Uptime</th><th>Last change · UTC</th></tr></thead><tbody id="sites"></tbody></table></div>
+<p id="updated">Waiting for the first check.</p>
+<h2>Alert history</h2>
+<div class="panel"><table><caption hidden>Latest availability transitions</caption><thead><tr><th>Time · UTC</th><th>Site</th><th>Event</th><th>Details</th></tr></thead><tbody id="alerts"></tbody></table></div>
+</main></body></html>

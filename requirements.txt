@@ -1,0 +1,2 @@
+# The CLI uses the standard library. Gunicorn serves the Render dashboard.
+gunicorn==27.0.1; sys_platform != 'win32'

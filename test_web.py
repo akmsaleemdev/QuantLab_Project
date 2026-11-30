@@ -1,0 +1,118 @@
+"""Deterministic dashboard persistence and access-control regression tests."""
+import base64
+import importlib
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+import uptime_monitor
+
+
+class DashboardTests(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "Gunicorn runs on Unix")
+    def test_gunicorn_entry_point(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with socket.socket() as listener:
+                listener.bind(("127.0.0.1", 0))
+                port = listener.getsockname()[1]
+            env = dict(os.environ, DATA_DIR=tmp, PORT=str(port),
+                       DASHBOARD_PASSWORD="local-gunicorn-test-password",
+                       WEBHOOK_URL="", SITES="http://127.0.0.1:1", CHECK_INTERVAL_SECONDS="1")
+            with tempfile.TemporaryFile() as output:
+                process = subprocess.Popen(
+                    [sys.executable, "-m", "gunicorn", "--config", "gunicorn.conf.py", "web_app:application"],
+                    env=env, stdout=output, stderr=output)
+                try:
+                    base = f"http://127.0.0.1:{port}"
+                    deadline = time.monotonic() + 15
+                    while True:
+                        try:
+                            with urlopen(base + "/healthz", timeout=1) as response:
+                                self.assertTrue(json.load(response)["healthy"])
+                            break
+                        except OSError:
+                            if process.poll() is not None or time.monotonic() >= deadline:
+                                output.seek(0)
+                                self.fail(output.read().decode())
+                            time.sleep(0.1)
+                    with self.assertRaises(HTTPError) as denied:
+                        urlopen(base + "/api/status", timeout=2)
+                    self.assertEqual(denied.exception.code, 401)
+                    denied.exception.close()
+                    auth = base64.b64encode(b"admin:local-gunicorn-test-password").decode()
+                    with urlopen(Request(base + "/api/status", headers={"Authorization": "Basic " + auth}),
+                                 timeout=2) as response:
+                        self.assertEqual(len(json.load(response)["sites"]), 1)
+                finally:
+                    process.terminate()
+                    process.wait(timeout=25)
+
+    def test_persistence_and_authentication(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(DATA_DIR=tmp, DASHBOARD_PASSWORD="a-long-local-test-password",
+                       CHECK_INTERVAL_SECONDS="1", FAILURE_THRESHOLD="2",
+                       SITES="https://test.invalid", WEBHOOK_URL="")
+            outcomes = iter([503, 503, 503, 200, 200])
+
+            def probe(url):
+                code = next(outcomes, 200)
+                return uptime_monitor.Result(code, 12, "HTTP 503" if code == 503 else "", time.time())
+
+            with patch.dict(os.environ, env), patch.object(uptime_monitor, "exchange", side_effect=probe):
+                import web_app
+                app = web_app
+                try:
+                    deadline = time.monotonic() + 10
+                    while len(app.snapshot()["alerts"]) < 2 and time.monotonic() < deadline:
+                        time.sleep(0.05)
+                    data = app.snapshot()
+                    self.assertEqual([a["event"] for a in data["alerts"]], ["site_up", "site_down"])
+                    self.assertEqual(data["sites"][0]["status"], "UP")
+                    self.assertGreaterEqual(data["alerts"][0]["downtime_seconds"], 1)
+                    self.assertTrue(data["healthy"])
+                    statuses = []
+                    def call(path, auth=""):
+                        return b"".join(app.application(
+                            dict(PATH_INFO=path, REQUEST_METHOD="GET", HTTP_AUTHORIZATION=auth),
+                            lambda status, headers: statuses.append((status, dict(headers)))))
+                    self.assertEqual(json.loads(call("/healthz")), {"healthy": True})
+                    call("/api/status")
+                    self.assertEqual(statuses[-1][0], "401 Unauthorized")
+                    auth = "Basic " + base64.b64encode(b"admin:a-long-local-test-password").decode()
+                    self.assertEqual(len(json.loads(call("/api/status", auth))["alerts"]), 2)
+                    self.assertIn(b"Uptime Monitor", call("/", auth))
+                    self.assertEqual(statuses[-1][1]["Cache-Control"], "no-store")
+                    self.assertIn(b"refresh", call("/dashboard.js", auth))
+                    call("/", "Basic invalid")
+                    self.assertEqual(statuses[-1][0], "401 Unauthorized")
+                finally:
+                    app.shutdown()
+                    for handler in list(app.LOG.handlers):
+                        handler.close()
+                        app.LOG.removeHandler(handler)
+                # Reopen the app using the same disk. Healthy probes must not duplicate recovery.
+                app = importlib.reload(app)
+                try:
+                    deadline = time.monotonic() + 5
+                    while app.snapshot()["sites"][0]["checked_at"] == data["sites"][0]["checked_at"] and time.monotonic() < deadline:
+                        time.sleep(0.1)
+                    self.assertEqual(len(app.snapshot()["alerts"]), 2)
+                    self.assertEqual(app.snapshot()["sites"][0]["status"], "UP")
+                finally:
+                    app.shutdown()
+                    for handler in list(app.LOG.handlers):
+                        handler.close()
+                        app.LOG.removeHandler(handler)
+                    sys.modules.pop("web_app", None)
+
+
+if __name__ == "__main__":
+    unittest.main()
