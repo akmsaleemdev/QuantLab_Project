@@ -46,6 +46,8 @@ Basic authentication protects the dashboard, script and JSON status API. Use Ren
 
 Within the available local database, the dashboard records the newest 10,000 transition events and displays the latest 100. Down events include the failure count, HTTP status or null, error and UTC detection time. Recovery events include response time and downtime measured from the confirmed down timestamp.
 
+The first successful check after DOWN records one **Back up** message. Continued successful checks produce ordinary check entries. The human-readable **uptime_monitor.log** file lives in DATA_DIR and includes a recovery line such as **Back up after 10m 12s**. Rotation retains three backups of up to 1 MiB each. The same log messages are available in the Render service's Logs view.
+
 To receive external notifications, set WEBHOOK_URL to a permanent endpoint that accepts the documented JSON schema. The outgoing request timeout is 10 seconds, with three retries after 1, 2 and 4 seconds. Receiver acknowledgements can be lost, so deduplicate by URL, event and transition timestamp. Exhausted external deliveries are logged and dropped. The dashboard retains the event. The app records alerts in its dashboard by default. Email and phone notifications require a separate integration.
 
 ## Local dashboard on Windows

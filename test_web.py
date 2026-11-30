@@ -141,6 +141,8 @@ class DashboardTests(unittest.TestCase):
                         time.sleep(0.1)
                     self.assertEqual(len(app.snapshot()["alerts"]), 2)
                     self.assertEqual(app.snapshot()["sites"][0]["status"], "UP")
+                    log_text = (app.DATA / "uptime_monitor.log").read_text(encoding="utf-8")
+                    self.assertEqual(log_text.count("| Back up after "), 1)
                 finally:
                     app.shutdown()
                     for handler in list(app.LOG.handlers):

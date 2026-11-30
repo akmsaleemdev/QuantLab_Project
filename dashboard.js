@@ -34,7 +34,7 @@ async function refresh() {
       const row = document.createElement("tr");
       row.append(element("td", time(alert.detected_at || alert.recovered_at)),
         element("td", alert.site),
-        element("td", alert.event === "site_down" ? "Service degraded" : "Service restored"),
+        element("td", alert.event === "site_down" ? "Service degraded" : "Back up"),
         element("td", alert.event === "site_down" ? alert.error : "Downtime " + alert.downtime_seconds + " s"));
       return row;
     });

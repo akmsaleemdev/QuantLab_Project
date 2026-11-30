@@ -95,8 +95,13 @@ def run_monitor() -> None:
                         alert = state.observe(url, result, CFG.threshold, shared)
                         status = "DOWN" if state.down else "WARN" if result.error else "UP"
                         level = logging.ERROR if state.down else logging.WARNING if result.error else logging.INFO
-                        LOG.log(level, "%s | %-4s | %s | %s ms | %s",
-                                hostname(url), status, result.code or "-", result.ms, result.error)
+                        detail = result.error
+                        if alert and alert["event"] == "site_up":
+                            minutes, seconds = divmod(alert["downtime_seconds"], 60)
+                            detail = f"Back up after {minutes}m {seconds}s"
+                        LOG.log(level, "%s | %-4s | %s | %s ms%s",
+                                hostname(url), status, result.code or "-", result.ms,
+                                f" | {detail}" if detail else "")
                         if alert:
                             alerts.append(alert)
                             db.execute("INSERT INTO alerts(payload) VALUES (?)", (json.dumps(alert),))
