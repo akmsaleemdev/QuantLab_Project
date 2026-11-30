@@ -3,6 +3,7 @@ import base64
 import importlib
 import json
 import os
+import secrets
 import socket
 import subprocess
 import sys
@@ -57,7 +58,8 @@ class DashboardTests(unittest.TestCase):
 
     def test_persistence_and_authentication(self):
         with tempfile.TemporaryDirectory() as tmp:
-            env = dict(DATA_DIR=tmp, DASHBOARD_PASSWORD="a-long-local-test-password",
+            password = secrets.token_hex(4)[:7]
+            env = dict(DATA_DIR=tmp, DASHBOARD_PASSWORD=password,
                        CHECK_INTERVAL_SECONDS="1", FAILURE_THRESHOLD="2",
                        SITES="https://test.invalid", WEBHOOK_URL="")
             outcomes = iter([503, 503, 503, 200, 200])
@@ -86,7 +88,7 @@ class DashboardTests(unittest.TestCase):
                     self.assertEqual(json.loads(call("/healthz")), {"healthy": True})
                     call("/api/status")
                     self.assertEqual(statuses[-1][0], "401 Unauthorized")
-                    auth = "Basic " + base64.b64encode(b"admin:a-long-local-test-password").decode()
+                    auth = "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()
                     self.assertEqual(len(json.loads(call("/api/status", auth))["alerts"]), 2)
                     self.assertIn(b"Uptime Monitor", call("/", auth))
                     self.assertEqual(statuses[-1][1]["Cache-Control"], "no-store")

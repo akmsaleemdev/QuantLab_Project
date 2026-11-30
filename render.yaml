@@ -10,7 +10,7 @@ services:
       - key: DATA_DIR
         value: /tmp/uptime-monitor
       - key: DASHBOARD_PASSWORD
-        generateValue: true
+        sync: false
       - key: CHECK_INTERVAL_SECONDS
         value: "300"
       - key: FAILURE_THRESHOLD

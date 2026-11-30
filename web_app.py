@@ -21,9 +21,15 @@ from uptime_monitor import Config, Site, deliver, exchange, hostname, stamp
 
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("DATA_DIR", ROOT / "data"))
-PASSWORD = os.environ.get("DASHBOARD_PASSWORD", "")
-if len(PASSWORD) < 16:
-    raise ValueError("DASHBOARD_PASSWORD requires at least 16 characters")
+PASSWORD = os.environ.get("DASHBOARD_PASSWORD")
+if PASSWORD is None and (ROOT / ".env").is_file():
+    for line in (ROOT / ".env").read_text("utf-8-sig").splitlines():
+        key, sep, value = line.partition("=")
+        if sep and key.strip() == "DASHBOARD_PASSWORD":
+            PASSWORD = value.strip()
+            break
+if not PASSWORD:
+    raise ValueError("DASHBOARD_PASSWORD must be set")
 CFG = Config.load(read_env_file=False)
 DATA.mkdir(parents=True, exist_ok=True)
 DB = DATA / "monitor.sqlite3"
