@@ -2,17 +2,13 @@ services:
   - type: web
     name: uptime-monitor
     runtime: python
-    plan: starter
+    plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn --config gunicorn.conf.py web_app:application
     healthCheckPath: /healthz
-    disk:
-      name: monitor-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: DATA_DIR
-        value: /var/data
+        value: /tmp/uptime-monitor
       - key: DASHBOARD_PASSWORD
         generateValue: true
       - key: CHECK_INTERVAL_SECONDS
