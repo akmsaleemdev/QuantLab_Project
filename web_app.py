@@ -34,6 +34,9 @@ CFG = Config.load(read_env_file=False)
 DATA.mkdir(parents=True, exist_ok=True)
 DB = DATA / "monitor.sqlite3"
 STOP = threading.Event()
+WORKER: threading.Thread | None = None
+PROGRESS_AT = 0.0
+START_LOCK = threading.Lock()
 LOG = logging.getLogger("web-monitor")
 LOG.setLevel(logging.INFO)
 file_handler = RotatingFileHandler(DATA / "uptime_monitor.log", maxBytes=1048576,
@@ -73,6 +76,7 @@ with connect() as db:
 
 def run_monitor() -> None:
     """Persist each complete cycle atomically, including state and transition alerts."""
+    global PROGRESS_AT
     LOG.info("monitor | Started")
     try:
         with connect() as db:
@@ -104,6 +108,7 @@ def run_monitor() -> None:
                     # Bound dashboard history while retaining the newest 10,000 events.
                     db.execute("DELETE FROM alerts WHERE id NOT IN "
                                "(SELECT id FROM alerts ORDER BY id DESC LIMIT 10000)")
+                PROGRESS_AT = time.monotonic()
                 if CFG.hook:
                     for alert in alerts:
                         if not STOP.is_set():
@@ -117,8 +122,16 @@ def run_monitor() -> None:
         STOP.set()
 
 
-WORKER = threading.Thread(target=run_monitor, name="uptime-checks", daemon=True)
-WORKER.start()
+def start_monitor() -> None:
+    """Start inside the serving process, after Gunicorn has forked its worker."""
+    global WORKER, PROGRESS_AT
+    with START_LOCK:
+        if WORKER is not None and WORKER.is_alive():
+            return
+        STOP.clear()
+        PROGRESS_AT = time.monotonic()
+        WORKER = threading.Thread(target=run_monitor, name="uptime-checks", daemon=True)
+        WORKER.start()
 
 
 def request_stop(*_: object) -> None:
@@ -127,7 +140,8 @@ def request_stop(*_: object) -> None:
 
 def shutdown() -> None:
     STOP.set()
-    WORKER.join(timeout=20)
+    if WORKER is not None:
+        WORKER.join(timeout=20)
 
 
 def snapshot() -> dict:
@@ -151,8 +165,8 @@ def snapshot() -> dict:
                           checked_at=stamp(result["at"]), error=result["error"]))
     last_cycle = float(last["value"]) if last else None
     # Include bounded optional webhook retries when evaluating coordinator freshness.
-    healthy = WORKER.is_alive() and not STOP.is_set() and (
-        last_cycle is None or time.time() - last_cycle < CFG.interval + 60 * len(CFG.sites) + 30)
+    healthy = WORKER is not None and WORKER.is_alive() and not STOP.is_set() and (
+        time.monotonic() - PROGRESS_AT < CFG.interval + 60 * len(CFG.sites) + 30)
     return dict(sites=sites, alerts=alerts, interval=CFG.interval,
                 last_cycle=stamp(last_cycle) if last_cycle else None, healthy=healthy)
 
@@ -202,6 +216,7 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGTERM, request_stop)
     signal.signal(signal.SIGINT, request_stop)
+    start_monitor()
     with make_server("127.0.0.1", int(os.environ.get("PORT", "8000")), application) as server:
         server.timeout = 0.5
         print("Dashboard at http://127.0.0.1:8000 (user admin)", flush=True)

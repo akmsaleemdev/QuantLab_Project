@@ -38,6 +38,8 @@ Set overrides on the service's **Environment** page, save and redeploy. The JSON
 
 Keep one service instance and one Gunicorn worker. The supplied gunicorn.conf.py enforces one worker with four HTTP threads. Completed cycles are saved atomically. The app resumes previous state when its database remains available. Free-plan filesystem resets start a new monitoring session.
 
+Use the supplied start command exactly. Its post_worker_init hook starts the monitoring thread inside the serving worker, including when Gunicorn preloads the app. Health uses process-local monotonic progress so old database timestamps cannot prevent a fresh worker from starting.
+
 Basic authentication protects the dashboard, script and JSON status API. Use Render's HTTPS address. The unauthenticated /healthz route exposes only a boolean and reports failure if the coordinator exits or stops completing cycles. A monitored site's failure is separate from coordinator health.
 
 ## Alerts without a temporary endpoint
